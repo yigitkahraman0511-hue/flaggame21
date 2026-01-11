@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Dev Bayraklar Karambol</title>
+    <script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; display: flex; color: white; font-family: sans-serif; }
+        #canvas-container { flex-grow: 1; display: flex; justify-content: center; align-items: center; }
+        #sidebar { width: 260px; background: #111; border-left: 2px solid #444; height: 100vh; display: flex; flex-direction: column; }
+        #sidebar h3 { text-align: center; padding: 10px; margin: 0; background: #222; color: #00ffcc; font-size: 16px; }
+        #ranking { flex-grow: 1; overflow-y: auto; padding: 8px; }
+        .rank-item { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid #222; font-size: 14px; }
+        .rank-item img { width: 30px; height: 18px; border-radius: 2px; }
+        .rank-num { color: #888; font-weight: bold; width: 40px; }
+        /* Görüş açısını küçültmek için canvas'ı CSS ile ölçeklendiriyoruz */
+        canvas { transform: scale(0.85); transform-origin: center; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="sidebar">
+        <h3 id="status">ELENME SIRASI</h3>
+        <div id="ranking"></div>
+    </div>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Body, Events, Vector } = Matter;
+
+const engine = Engine.create();
+const world = engine.world;
+
+engine.gravity.y = 0;
+engine.positionIterations = 20; // Bayraklar çok büyük olduğu için hassasiyeti artırdım
+engine.velocityIterations = 20;
+
+const render = Render.create({
+    element: document.getElementById('canvas-container'),
+    engine: engine,
+    options: { width: 900, height: 900, wireframes: false, background: 'transparent' }
+});
+
+Render.run(render);
+Runner.run(Runner.create(), engine);
+
+const centerX = 450;
+const centerY = 450;
+const cageRadius = 380; // Halkanın büyüklüğü artırıldı
+const SABIT_HIZ = 4.2; // Hız bir tık daha yavaşlatıldı
+let eliminatedCount = 0;
+
+const countries = [
+    {n:"Türkiye", c:"tr"}, {n:"Almanya", c:"de"}, {n:"Fransa", c:"fr"}, {n:"İngiltere", c:"gb"}, {n:"İtalya", c:"it"},
+    {n:"Brezilya", c:"br"}, {n:"Arjantin", c:"ar"}, {n:"Japonya", c:"jp"}, {n:"Güney Kore", c:"kr"}, {n:"Çin", c:"cn"},
+    {n:"ABD", c:"us"}, {n:"Kanada", c:"ca"}, {n:"Meksika", c:"mx"}, {n:"Rusya", c:"ru"}, {n:"Hindistan", c:"in"},
+    {n:"Avustralya", c:"au"}, {n:"Hollanda", c:"nl"}, {n:"İspanya", c:"es"}, {n:"Portekiz", c:"pt"}, {n:"İsveç", c:"se"},
+    {n:"Norveç", c:"no"}, {n:"Danimarka", c:"dk"}, {n:"Finlandiya", c:"fi"}, {n:"İsviçre", c:"ch"}, {n:"Belçika", c:"be"},
+    {n:"Avusturya", c:"at"}, {n:"Polonya", c:"pl"}, {n:"Ukrayna", c:"ua"}, {n:"Yunanistan", c:"gr"}, {n:"Mısır", c:"eg"},
+    {n:"Güney Afrika", c:"za"}, {n:"Nijerya", c:"ng"}, {n:"Fas", c:"ma"}, {n:"Suudi Arabistan", c:"sa"}, {n:"BAE", c:"ae"},
+    {n:"Katar", c:"qa"}, {n:"İsrail", c:"il"}, {n:"İran", c:"ir"}, {n:"Pakistan", c:"pk"}, {n:"Endonezya", c:"id"},
+    {n:"Tayland", c:"th"}, {n:"Vietnam", c:"vn"}, {n:"Filipinler", c:"ph"}, {n:"Malezya", c:"my"}, {n:"Singapur", c:"sg"},
+    {n:"Kazakistan", c:"kz"}, {n:"Azerbaycan", c:"az"}, {n:"Gürcistan", c:"ge"}, {n:"Kolombiya", c:"co"}, {n:"Şili", c:"cl"},
+    {n:"Peru", c:"pe"}, {n:"Venezuela", c:"ve"}, {n:"Uruguay", c:"uy"}, {n:"Küba", c:"cu"}, {n:"İzlanda", c:"is"},
+    {n:"Hırvatistan", c:"hr"}, {n:"Sırbistan", c:"rs"}, {n:"Bulgaristan", c:"bg"}, {n:"Romanya", c:"ro"}, {n:"Macaristan", c:"hu"},
+    {n:"Çekya", c:"cz"}, {n:"Slovakya", c:"sk"}, {n:"İrlanda", c:"ie"}, {n:"Yeni Zelanda", c:"nz"}, {n:"Cezayir", c:"dz"},
+    {n:"Tunus", c:"tn"}, {n:"Libya", c:"ly"}, {n:"Lübnan", c:"lb"}, {n:"Ürdün", c:"jo"}, {n:"Kuveyt", c:"kw"},
+    {n:"Irak", c:"iq"}, {n:"Umman", c:"om"}, {n:"Özbekistan", c:"uz"}, {n:"Türkmenistan", c:"tm"}, {n:"Kırgızistan", c:"kg"},
+    {n:"Afganistan", c:"af"}, {n:"Etiyopya", c:"et"}, {n:"Kenya", c:"ke"}, {n:"Gana", c:"gh"}, {n:"Senegal", c:"sn"},
+    {n:"Fildişi Sahili", c:"ci"}, {n:"Kamerun", c:"cm"}, {n:"Ekvador", c:"ec"}, {n:"Bolivya", c:"bo"}, {n:"Paraguay", c:"py"},
+    {n:"Kosta Rika", c:"cr"}, {n:"Panama", c:"pa"}, {n:"Jamaika", c:"jm"}, {n:"Lüksemburg", c:"lu"}, {n:"Monako", c:"mc"},
+    {n:"Slovenya", c:"si"}, {n:"Estonya", c:"ee"}, {n:"Letonya", c:"lv"}, {n:"Litvanya", c:"lt"}, {n:"Kıbrıs", c:"cy"},
+    {n:"Malta", c:"mt"}, {n:"Arnavutluk", c:"al"}, {n:"Bosna Hersek", c:"ba"}, {n:"Kuzey Makedonya", c:"mk"}, {n:"Moğolistan", c:"mn"}
+];
+
+// --- İNCE ÇEMBER (1/7 DELİK) ---
+const segments = 98; 
+const gapSize = 14; 
+const cageParts = [];
+
+for (let i = 0; i < segments; i++) {
+    if (i < gapSize) continue;
+    const angle = (i / segments) * Math.PI * 2;
+    const x = centerX + Math.cos(angle) * cageRadius;
+    const y = centerY + Math.sin(angle) * cageRadius;
+
+    const part = Bodies.rectangle(x, y, 30, 15, { 
+        isStatic: true,
+        angle: angle + Math.PI / 2,
+        restitution: 1, 
+        friction: 0,
+        render: { fillStyle: '#ffffff' }
+    });
+    cageParts.push(part);
+}
+Composite.add(world, cageParts);
+
+// --- DEV BAYRAKLAR (2 KAT BÜYÜTÜLDÜ) ---
+countries.forEach((country, i) => {
+    const row = Math.floor(i / 10);
+    const col = i % 10;
+    const flag = Bodies.circle(
+        centerX - 120 + (col * 28), 
+        centerY - 120 + (row * 28), 
+        24, { // Boyut 24 yapıldı (Eski 12'nin 2 katı)
+            restitution: 1, 
+            friction: 0,
+            frictionAir: 0,
+            inertia: Infinity,
+            label: country.n,
+            code: country.c,
+            render: {
+                sprite: {
+                    texture: `https://flagcdn.com/w160/${country.c}.png`, // Yüksek çözünürlüklü bayrak
+                    xScale: 0.4, yScale: 0.4 
+                }
+            }
+        }
+    );
+    const startAngle = Math.random() * Math.PI * 2;
+    Body.setVelocity(flag, { 
+        x: Math.cos(startAngle) * SABIT_HIZ, 
+        y: Math.sin(startAngle) * SABIT_HIZ 
+    });
+    Composite.add(world, flag);
+});
+
+// --- DÖNGÜ ---
+Events.on(engine, 'beforeUpdate', () => {
+    const rotSpeed = 0.035;
+    cageParts.forEach(part => {
+        const curAngle = Math.atan2(part.position.y - centerY, part.position.x - centerX);
+        const next = curAngle + rotSpeed;
+        Body.setPosition(part, { 
+            x: centerX + Math.cos(next) * cageRadius, 
+            y: centerY + Math.sin(next) * cageRadius 
+        });
+        Body.setAngle(part, next + Math.PI / 2);
+    });
+
+    Composite.allBodies(world).forEach(body => {
+        if (!body.isStatic) {
+            const currentSpeed = Vector.magnitude(body.velocity);
+            if (currentSpeed > 0) {
+                const ratio = SABIT_HIZ / currentSpeed;
+                Body.setVelocity(body, { 
+                    x: body.velocity.x * ratio, 
+                    y: body.velocity.y * ratio 
+                });
+            }
+
+            const dist = Vector.magnitude(Vector.sub(body.position, {x: centerX, y: centerY}));
+            if (dist > cageRadius + 100) {
+                eliminate(body.label, body.code);
+                Composite.remove(world, body);
+            }
+        }
+    });
+});
+
+function eliminate(name, code) {
+    eliminatedCount++;
+    const rank = 101 - eliminatedCount;
+    const rankingDiv = document.getElementById('ranking');
+    const item = document.createElement('div');
+    item.className = 'rank-item';
+    item.innerHTML = `<span class="rank-num">#${rank}</span><img src="https://flagcdn.com/w40/${code}.png"><span>${name}</span>`;
+    rankingDiv.prepend(item);
+    if (eliminatedCount === 99) document.getElementById('status').innerText = "🏆 ŞAMPİYON!";
+}
+</script>
+</body>
+</html>
+
